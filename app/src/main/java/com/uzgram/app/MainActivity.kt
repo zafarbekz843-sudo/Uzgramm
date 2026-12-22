@@ -14,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.uzgram.app.security.SecureCredentialsStore
+import com.uzgram.app.telegram.TelegramClientManager
+import com.uzgram.app.telegram.TelegramAuthState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -50,7 +52,10 @@ private fun UzgramRoot() {
     var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
     var configured by remember { mutableStateOf(savedCredentials != null) }
     var phone by remember { mutableStateOf("") }
-    var notice by remember { mutableStateOf("Bu versiyada Telegram ulanishi hali faollashtirilmagan.") }
+    var notice by remember { mutableStateOf("Telegram ulanishi tayyorlanmoqda.") }
+    val telegramManager = remember { TelegramClientManager(LocalContext.current) }
+    val authState by telegramManager.authState.collectAsState()
+    LaunchedEffect(configured) { if (configured) telegramManager.start() }
 
     Surface(Modifier.fillMaxSize(), color = Night) {
         if (!configured) {
@@ -118,11 +123,12 @@ private fun UzgramRoot() {
                 )
                 Spacer(Modifier.height(14.dp))
                 Button(
-                    onClick = { notice = "TDLib avtorizatsiya qismi hali ulanmagan. Bu ekran hozircha namuna." },
+                    onClick = { telegramManager.submitPhone(phone); notice = "Telegram kodi kutilmoqda..." },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     shape = RoundedCornerShape(14.dp)
                 ) { Text("Kirish") }
                 Spacer(Modifier.height(16.dp))
+                Text("Ulanish holati: " + authState.toString(), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
                 Text(notice, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
                 Spacer(Modifier.height(24.dp))
                 Text("UZGRAM interfeys namunasi", color = Cyan, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
