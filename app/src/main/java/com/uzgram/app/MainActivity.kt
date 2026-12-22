@@ -12,6 +12,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import com.uzgram.app.security.SecureCredentialsStore
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -41,9 +43,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun UzgramRoot() {
-    var apiId by remember { mutableStateOf("") }
-    var apiHash by remember { mutableStateOf("") }
-    var configured by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val credentialsStore = remember { SecureCredentialsStore(context) }
+    val savedCredentials = remember { credentialsStore.load() }
+    var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
+    var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
+    var configured by remember { mutableStateOf(savedCredentials != null) }
     var phone by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("Bu versiyada Telegram ulanishi hali faollashtirilmagan.") }
 
@@ -57,7 +62,7 @@ private fun UzgramRoot() {
                 Spacer(Modifier.height(34.dp))
                 Text("Telegram API sozlamalari", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text("API ID va API Hash maxfiy. Ularni chatga yubormang va ommaviy repozitoriyga joylamang.", color = Muted, fontSize = 13.sp)
+                Text("API ID va API Hash faqat shu qurilmada shifrlangan holda saqlanadi. Ularni chatga yoki GitHub’ga yubormang.", color = Muted, fontSize = 13.sp)
                 Spacer(Modifier.height(22.dp))
                 OutlinedTextField(
                     value = apiId,
@@ -78,12 +83,12 @@ private fun UzgramRoot() {
                 )
                 Spacer(Modifier.height(18.dp))
                 Button(
-                    onClick = { if (apiId.isNotBlank() && apiHash.length >= 20) configured = true },
+                    onClick = { if (apiId.isNotBlank() && apiHash.length >= 20) { credentialsStore.save(apiId, apiHash); configured = true } },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp)
                 ) { Text("Davom etish") }
                 Spacer(Modifier.height(10.dp))
-                Text("API ma’lumotlarini my.telegram.org saytidan olasiz. Hozircha bu maydonlar TDLib'ga ulanmagan.", color = Muted, fontSize = 12.sp)
+                Text("Ma’lumotlar telefoningizdagi Android Keystore yordamida shifrlanib saqlanadi. Hozircha TDLib avtorizatsiyasi keyingi bosqichda ulanadi.", color = Muted, fontSize = 12.sp)
             }
         } else {
             Column(Modifier.fillMaxSize()) {
