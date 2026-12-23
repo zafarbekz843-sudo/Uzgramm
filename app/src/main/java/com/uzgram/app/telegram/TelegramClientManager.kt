@@ -10,6 +10,9 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 
+data class ChatItem(val id: Long, val title: String, val lastMessage: String, val unreadCount: Int)
+data class MessageItem(val id: Long, val text: String, val outgoing: Boolean, val date: Int)
+
 sealed interface TelegramAuthState {
     data object Starting : TelegramAuthState
     data object WaitingForParameters : TelegramAuthState
@@ -23,18 +26,22 @@ sealed interface TelegramAuthState {
     data class Other(val description: String) : TelegramAuthState
 }
 
-/** Owns TDLib and translates authorization updates into app state. */
 class TelegramClientManager(context: Context) {
     private val appContext = context.applicationContext
     private val credentialsStore = SecureCredentialsStore(appContext)
     private val _authState = MutableStateFlow<TelegramAuthState>(TelegramAuthState.Starting)
     val authState: StateFlow<TelegramAuthState> = _authState.asStateFlow()
+    private val _chats = MutableStateFlow<List<ChatItem>>(emptyList())
+    val chats: StateFlow<List<ChatItem>> = _chats.asStateFlow()
+    private val _messages = MutableStateFlow<List<MessageItem>>(emptyList())
+    val messages: StateFlow<List<MessageItem>> = _messages.asStateFlow()
+    private val chatCache = LinkedHashMap<Long, TdApi.Chat>()
+    private val messageCache = LinkedHashMap<Long, TdApi.Message>()
 
     @Volatile private var client: Client? = null
     @Volatile private var started = false
 
-    @Synchronized
-    fun start() {
+    @Synchronized fun start() {
         if (started) return
         val credentials = credentialsStore.load()
         if (credentials == null) {
@@ -48,8 +55,18 @@ class TelegramClientManager(context: Context) {
         }
         started = true
         client = Client.create({ update ->
-            if (update is TdApi.UpdateAuthorizationState) {
-                handleAuthorizationState(update.authorizationState, apiId, credentials.second)
+            when (update) {
+                is TdApi.UpdateAuthorizationState -> handleAuthorizationState(update.authorizationState, apiId, credentials.second)
+                is TdApi.UpdateNewChat -> synchronized(chatCache) { chatCache[update.chat.id] = update.chat; publishChats() }
+                is TdApi.UpdateChatTitle -> synchronized(chatCache) { chatCache[update.chatId]?.title = update.title; publishChats() }
+                is TdApi.UpdateChatLastMessage -> synchronized(chatCache) { chatCache[update.chatId]?.lastMessage = update.lastMessage; publishChats() }
+                is TdApi.UpdateChatReadInbox -> synchronized(chatCache) { chatCache[update.chatId]?.unreadCount = update.unreadCount; publishChats() }
+                is TdApi.UpdateNewMessage -> synchronized(messageCache) {
+                    if (update.message.chatId == activeChatId) {
+                        messageCache[update.message.id] = update.message
+                        publishMessages()
+                    }
+                }
             }
         }, { error ->
             _authState.value = TelegramAuthState.Error(error.message ?: "TDLib callback xatosi")
@@ -58,28 +75,45 @@ class TelegramClientManager(context: Context) {
         })
     }
 
-    fun submitPhone(phone: String) {
-        if (phone.isNotBlank()) send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
+    @Volatile private var activeChatId: Long? = null
+
+    fun loadChats() {
+        send(TdApi.GetChats(newChatListMain(), Long.MAX_VALUE, 0L, 100)) { result ->
+            if (result is TdApi.Chats) {
+                synchronized(chatCache) {
+                    result.chatIds.forEach { id -> /* chat details arrive via UpdateNewChat */ }
+                }
+            }
+        }
     }
 
-    fun submitCode(code: String) {
-        if (code.isNotBlank()) send(TdApi.CheckAuthenticationCode(code.trim()))
+    private fun newChatListMain(): TdApi.ChatList = TdApi.ChatListMain()
+
+    fun openChat(chatId: Long) {
+        activeChatId = chatId
+        synchronized(messageCache) { messageCache.clear(); publishMessages() }
+        send(TdApi.OpenChat(chatId))
+        send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
+            if (result is TdApi.Messages) synchronized(messageCache) {
+                result.messages.forEach { messageCache[it.id] = it }
+                publishMessages()
+            }
+        }
     }
 
-    fun submitPassword(password: String) {
-        if (password.isNotBlank()) send(TdApi.CheckAuthenticationPassword(password))
+    fun sendText(chatId: Long, text: String) {
+        if (text.isBlank()) return
+        val content = TdApi.InputMessageText(TdApi.FormattedText(text.trim(), null), null, true)
+        send(TdApi.SendMessage(chatId, null, null, null, null, content))
     }
 
-    fun submitEmail(email: String) {
-        if (email.isNotBlank()) send(TdApi.SetAuthenticationEmailAddress(email.trim()))
-    }
+    fun submitPhone(phone: String) { if (phone.isNotBlank()) send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) }
+    fun submitCode(code: String) { if (code.isNotBlank()) send(TdApi.CheckAuthenticationCode(code.trim())) }
+    fun submitPassword(password: String) { if (password.isNotBlank()) send(TdApi.CheckAuthenticationPassword(password)) }
+    fun submitEmail(email: String) { if (email.isNotBlank()) send(TdApi.SetAuthenticationEmailAddress(email.trim())) }
+    fun submitEmailCode(code: String) { if (code.isNotBlank()) send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim()))) }
 
-    fun submitEmailCode(code: String) {
-        if (code.isNotBlank()) send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim())))
-    }
-
-    @Synchronized
-    fun close() {
+    @Synchronized fun close() {
         client?.send(TdApi.Close()) { }
         client = null
         started = false
@@ -103,7 +137,7 @@ class TelegramClientManager(context: Context) {
                 request.systemLanguageCode = appContext.resources.configuration.locales[0].language.ifBlank { "en" }
                 request.deviceModel = "${Build.MANUFACTURER} ${Build.MODEL}".take(64)
                 request.systemVersion = "Android ${Build.VERSION.RELEASE}"
-                request.applicationVersion = "UZGRAM 0.1.0"
+                request.applicationVersion = "UZGRAM 0.2.0"
                 send(request)
             }
             is TdApi.AuthorizationStateWaitPhoneNumber -> _authState.value = TelegramAuthState.WaitingForPhone
@@ -111,16 +145,38 @@ class TelegramClientManager(context: Context) {
             is TdApi.AuthorizationStateWaitPassword -> _authState.value = TelegramAuthState.WaitingForPassword
             is TdApi.AuthorizationStateWaitEmailAddress -> _authState.value = TelegramAuthState.WaitingForEmail
             is TdApi.AuthorizationStateWaitEmailCode -> _authState.value = TelegramAuthState.WaitingForEmailCode
-            is TdApi.AuthorizationStateReady -> _authState.value = TelegramAuthState.Ready
-            is TdApi.AuthorizationStateClosed -> {
-                _authState.value = TelegramAuthState.Other("Telegram ulanishi yopildi")
-                started = false
+            is TdApi.AuthorizationStateReady -> {
+                _authState.value = TelegramAuthState.Ready
+                loadChats()
             }
+            is TdApi.AuthorizationStateClosed -> { _authState.value = TelegramAuthState.Other("Telegram ulanishi yopildi"); started = false }
             else -> _authState.value = TelegramAuthState.Other(state.toString())
         }
     }
 
-    private fun send(function: TdApi.Function<*>) {
+    private fun publishChats() {
+        _chats.value = chatCache.values.map { chat ->
+            ChatItem(chat.id, chat.title, messageText(chat.lastMessage), chat.unreadCount)
+        }.sortedByDescending { it.id }
+    }
+
+    private fun publishMessages() {
+        _messages.value = messageCache.values.sortedBy { it.id }.map { msg ->
+            MessageItem(msg.id, messageText(msg), msg.isOutgoing, msg.date)
+        }
+    }
+
+    private fun messageText(message: TdApi.Message?): String = when (val content = message?.content) {
+        is TdApi.MessageText -> content.text.text
+        is TdApi.MessagePhoto -> "📷 Rasm"
+        is TdApi.MessageVideo -> "🎬 Video"
+        is TdApi.MessageVoiceNote -> "🎤 Ovozli xabar"
+        is TdApi.MessageDocument -> "📎 Fayl"
+        is TdApi.MessageSticker -> "😊 Stiker"
+        else -> if (message == null) "" else "Xabar"
+    }
+
+    private fun send(function: TdApi.Function<*>, handler: ((TdApi.Object) -> Unit)? = null) {
         val activeClient = client
         if (activeClient == null) {
             _authState.value = TelegramAuthState.Error("TDLib hali ishga tushmagan.")
@@ -128,6 +184,7 @@ class TelegramClientManager(context: Context) {
         }
         activeClient.send(function) { result ->
             if (result is TdApi.Error) _authState.value = TelegramAuthState.Error(result.message)
+            else handler?.invoke(result)
         }
     }
 }
