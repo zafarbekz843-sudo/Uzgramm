@@ -1,8 +1,13 @@
 package com.uzgram.app
 
 import android.os.Bundle
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -153,6 +158,20 @@ private fun TelegramHome(manager: TelegramClientManager) {
     var showEmoji by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf("ALL") }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val chatId = selectedChat?.id
+        if (uri != null && chatId != null) {
+            copyUriToCache(context, uri)?.let { manager.sendPhoto(chatId, it.absolutePath, draft) }
+            draft = ""
+        }
+    }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val chatId = selectedChat?.id
+        if (uri != null && chatId != null) {
+            copyUriToCache(context, uri)?.let { manager.sendDocument(chatId, it.absolutePath, draft) }
+            draft = ""
+        }
+    }
     BackHandler(enabled = selectedChat != null) { selectedChat = null }
     val visibleChats = remember(chats, searchQuery, selectedFilter) {
         chats.filter { chat ->
@@ -201,7 +220,9 @@ private fun TelegramHome(manager: TelegramClientManager) {
                 ) { items(emojis.size) { index -> Text(emojis[index],fontSize=25.sp,modifier=Modifier.clickable { draft += emojis[index] }) } }
             }
             Row(Modifier.fillMaxWidth().background(TgPanel).padding(8.dp), verticalAlignment=Alignment.CenterVertically) {
-                Text("☺",color=TgMuted,fontSize=27.sp,modifier=Modifier.clickable { showEmoji = !showEmoji }.padding(horizontal=6.dp))
+                Text("＋",color=TgMuted,fontSize=25.sp,modifier=Modifier.clickable { photoPicker.launch("image/*") }.padding(horizontal=5.dp))
+                Text("📎",fontSize=19.sp,modifier=Modifier.clickable { documentPicker.launch(arrayOf("*/*")) }.padding(horizontal=5.dp))
+                Text("☺",color=TgMuted,fontSize=27.sp,modifier=Modifier.clickable { showEmoji = !showEmoji }.padding(horizontal=5.dp))
                 OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),
                     placeholder={Text("Xabar",color=TgMuted)},maxLines=4)
                 Spacer(Modifier.width(8.dp))
@@ -285,4 +306,22 @@ private fun BrandHeader() {
             Text("Telegram client",color=TgMuted,fontSize=12.sp)
         }
     }
+}
+
+
+private fun copyUriToCache(context: android.content.Context, uri: Uri): File? {
+    return runCatching {
+        val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?.substringAfterLast('/')?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            ?.take(80)
+            ?.takeIf { it.isNotBlank() }
+            ?: ("upload_" + System.currentTimeMillis())
+        val safeName = if (displayName.contains('.')) displayName else displayName + ".bin"
+        val target = File(context.cacheDir, "uzgram_" + System.currentTimeMillis() + "_" + safeName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        target
+    }.getOrNull()
 }
