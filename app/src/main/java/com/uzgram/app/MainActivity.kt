@@ -47,7 +47,12 @@ class MainActivity : ComponentActivity() {
 private fun UzgramRoot() {
     val context = LocalContext.current
     val store = remember { SecureCredentialsStore(context) }
-    val saved = remember { store.load() }
+    val saved = remember {
+        store.load() ?: if (BuildConfig.TELEGRAM_API_ID.isNotBlank() && BuildConfig.TELEGRAM_API_HASH.isNotBlank()) {
+            store.save(BuildConfig.TELEGRAM_API_ID, BuildConfig.TELEGRAM_API_HASH)
+            store.load()
+        } else null
+    }
     var apiId by remember { mutableStateOf(saved?.first.orEmpty()) }
     var apiHash by remember { mutableStateOf(saved?.second.orEmpty()) }
     var configured by remember { mutableStateOf(saved != null) }
@@ -66,7 +71,7 @@ private fun UzgramRoot() {
                 BrandHeader()
                 Spacer(Modifier.height(28.dp))
                 Text("Bir martalik API sozlamasi", color=TgText, fontSize=21.sp, fontWeight=FontWeight.Bold)
-                Text("Bu sozlama hozircha har bir qurilmada alohida talab qilinadi. Keyingi buildda ilova ichiga markaziy konfiguratsiya ulash kerak.", color=TgMuted, fontSize=13.sp)
+                Text("API konfiguratsiya buildga kiritilmagan. Loyiha egasi GitHub Actions secrets orqali bir marta sozlashi kerak.", color=TgMuted, fontSize=13.sp)
                 Spacer(Modifier.height(18.dp))
                 OutlinedTextField(apiId,{apiId=it.filter(Char::isDigit)},label={Text("API ID")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
