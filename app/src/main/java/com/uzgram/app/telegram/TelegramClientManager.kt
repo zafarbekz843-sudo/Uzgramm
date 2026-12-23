@@ -35,6 +35,8 @@ class TelegramClientManager(context: Context) {
     val chats: StateFlow<List<ChatItem>> = _chats.asStateFlow()
     private val _messages = MutableStateFlow<List<MessageItem>>(emptyList())
     val messages: StateFlow<List<MessageItem>> = _messages.asStateFlow()
+    private val _commandError = MutableStateFlow<String?>(null)
+    val commandError: StateFlow<String?> = _commandError.asStateFlow()
     private val chatCache = LinkedHashMap<Long, TdApi.Chat>()
     private val messageCache = LinkedHashMap<Long, TdApi.Message>()
 
@@ -221,8 +223,13 @@ class TelegramClientManager(context: Context) {
             return
         }
         activeClient.send(function) { result ->
-            if (result is TdApi.Error) _authState.value = TelegramAuthState.Error(result.message)
-            else handler?.invoke(result)
+            if (result is TdApi.Error) {
+                // A failed chat command must not replace a valid Telegram login state.
+                _commandError.value = result.message
+            } else {
+                _commandError.value = null
+                handler?.invoke(result)
+            }
         }
     }
 }
