@@ -140,6 +140,10 @@ class TelegramClientManager(context: Context) {
                 request.applicationVersion = "UZGRAM 0.2.0"
                 send(request)
             }
+            is TdApi.AuthorizationStateWaitEncryptionKey -> {
+                // Reuse the persistent TDLib database so the Telegram login survives app restarts.
+                send(TdApi.CheckDatabaseEncryptionKey(""))
+            }
             is TdApi.AuthorizationStateWaitPhoneNumber -> _authState.value = TelegramAuthState.WaitingForPhone
             is TdApi.AuthorizationStateWaitCode -> _authState.value = TelegramAuthState.WaitingForCode
             is TdApi.AuthorizationStateWaitPassword -> _authState.value = TelegramAuthState.WaitingForPassword
