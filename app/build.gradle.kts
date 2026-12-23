@@ -17,8 +17,10 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
     defaultConfig {
-        buildConfigField("String", "TELEGRAM_API_ID", "\"\u0024{System.getenv("TELEGRAM_API_ID") ?: ""}\"")
-        buildConfigField("String", "TELEGRAM_API_HASH", "\"\u0024{System.getenv("TELEGRAM_API_HASH") ?: ""}\"")
+        val apiId = (System.getenv("TELEGRAM_API_ID") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        val apiHash = (System.getenv("TELEGRAM_API_HASH") ?: "").replace("\\", "\\\\").replace("\"", "\\\"")
+        buildConfigField("String", "TELEGRAM_API_ID", "\"$apiId\"")
+        buildConfigField("String", "TELEGRAM_API_HASH", "\"$apiHash\"")
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
