@@ -146,6 +146,7 @@ private fun AuthScaffold(title:String, subtitle:String, value:String, onValue:(S
 private fun TelegramHome(manager: TelegramClientManager) {
     val chats by manager.chats.collectAsState()
     val messages by manager.messages.collectAsState()
+    val commandError by manager.commandError.collectAsState()
     var selectedChat by remember { mutableStateOf<com.uzgram.app.telegram.ChatItem?>(null) }
     var draft by remember { mutableStateOf("") }
     var showEmoji by remember { mutableStateOf(false) }
@@ -158,6 +159,9 @@ private fun TelegramHome(manager: TelegramClientManager) {
 
     if (selectedChat != null) {
         Column(Modifier.fillMaxSize()) {
+            if (commandError != null) {
+                Text(commandError.orEmpty(), color=Color(0xFFFFB4AB), fontSize=12.sp, modifier=Modifier.fillMaxWidth().background(Color(0xFF4A2528)).padding(10.dp))
+            }
             Row(Modifier.fillMaxWidth().height(58.dp).background(TgPanel).padding(horizontal=14.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Text("‹", color=TgText, fontSize=32.sp, modifier=Modifier.clickable { selectedChat = null })
@@ -196,6 +200,9 @@ private fun TelegramHome(manager: TelegramClientManager) {
         }
     } else {
         Column(Modifier.fillMaxSize()) {
+            if (commandError != null) {
+                Text(commandError.orEmpty(), color=Color(0xFFFFB4AB), fontSize=12.sp, modifier=Modifier.fillMaxWidth().background(Color(0xFF4A2528)).padding(10.dp))
+            }
             Row(Modifier.fillMaxWidth().height(58.dp).background(TgPanel).padding(horizontal=16.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Text("☰",color=TgText,fontSize=25.sp)
