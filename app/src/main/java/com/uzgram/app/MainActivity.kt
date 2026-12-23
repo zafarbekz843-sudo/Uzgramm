@@ -4,18 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.platform.LocalContext
-import com.uzgram.app.security.SecureCredentialsStore
-import com.uzgram.app.telegram.TelegramClientManager
-import com.uzgram.app.telegram.TelegramAuthState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -24,19 +19,24 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.uzgram.app.security.SecureCredentialsStore
+import com.uzgram.app.telegram.TelegramClientManager
+import com.uzgram.app.telegram.TelegramAuthState
 
-private val Night = Color(0xFF080D17)
-private val Panel = Color(0xFF111B2B)
-private val Cyan = Color(0xFF28D7F2)
-private val Muted = Color(0xFF91A2B8)
+private val TgBlue = Color(0xFF3390EC)
+private val TgBg = Color(0xFF17212B)
+private val TgPanel = Color(0xFF212D3B)
+private val TgText = Color(0xFFF5F5F5)
+private val TgMuted = Color(0xFF8A9AA9)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(8, 13, 23)
-        window.navigationBarColor = android.graphics.Color.rgb(8, 13, 23)
+        window.statusBarColor = android.graphics.Color.rgb(23,33,43)
+        window.navigationBarColor = android.graphics.Color.rgb(23,33,43)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Night, surface = Panel)) {
+            MaterialTheme(colorScheme = darkColorScheme(primary=TgBlue, background=TgBg, surface=TgPanel)) {
                 UzgramRoot()
             }
         }
@@ -46,120 +46,120 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun UzgramRoot() {
     val context = LocalContext.current
-    val credentialsStore = remember { SecureCredentialsStore(context) }
-    val savedCredentials = remember { credentialsStore.load() }
-    var apiId by remember { mutableStateOf(savedCredentials?.first.orEmpty()) }
-    var apiHash by remember { mutableStateOf(savedCredentials?.second.orEmpty()) }
-    var configured by remember { mutableStateOf(savedCredentials != null) }
+    val store = remember { SecureCredentialsStore(context) }
+    val saved = remember { store.load() }
+    var apiId by remember { mutableStateOf(saved?.first.orEmpty()) }
+    var apiHash by remember { mutableStateOf(saved?.second.orEmpty()) }
+    var configured by remember { mutableStateOf(saved != null) }
+    val manager = remember { TelegramClientManager(context) }
+    val auth by manager.authState.collectAsState()
     var phone by remember { mutableStateOf("") }
-    var notice by remember { mutableStateOf("Telegram ulanishi tayyorlanmoqda.") }
-    val telegramManager = remember { TelegramClientManager(context) }
-    val authState by telegramManager.authState.collectAsState()
-    LaunchedEffect(configured) { if (configured) telegramManager.start() }
+    var code by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var emailCode by remember { mutableStateOf("") }
+    LaunchedEffect(configured) { if (configured) manager.start() }
 
-    Surface(Modifier.fillMaxSize(), color = Night) {
+    Surface(Modifier.fillMaxSize(), color=TgBg) {
         if (!configured) {
-            Column(
-                Modifier.fillMaxSize().padding(24.dp),
-                verticalArrangement = Arrangement.Center
-            ) {
+            Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement=Arrangement.Center) {
                 BrandHeader()
-                Spacer(Modifier.height(34.dp))
-                Text("Telegram API sozlamalari", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Text("API ID va API Hash faqat shu qurilmada shifrlangan holda saqlanadi. Ularni chatga yoki GitHub’ga yubormang.", color = Muted, fontSize = 13.sp)
-                Spacer(Modifier.height(22.dp))
-                OutlinedTextField(
-                    value = apiId,
-                    onValueChange = { apiId = it.filter(Char::isDigit) },
-                    label = { Text("API ID") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedTextField(
-                    value = apiHash,
-                    onValueChange = { apiHash = it.trim() },
-                    label = { Text("API Hash") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
+                Spacer(Modifier.height(28.dp))
+                Text("Bir martalik API sozlamasi", color=TgText, fontSize=21.sp, fontWeight=FontWeight.Bold)
+                Text("Bu sozlama hozircha har bir qurilmada alohida talab qilinadi. Keyingi buildda ilova ichiga markaziy konfiguratsiya ulash kerak.", color=TgMuted, fontSize=13.sp)
                 Spacer(Modifier.height(18.dp))
-                Button(
-                    onClick = { if (apiId.isNotBlank() && apiHash.length >= 20) { credentialsStore.save(apiId, apiHash); configured = true } },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) { Text("Davom etish") }
+                OutlinedTextField(apiId,{apiId=it.filter(Char::isDigit)},label={Text("API ID")},keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number),singleLine=true,modifier=Modifier.fillMaxWidth())
                 Spacer(Modifier.height(10.dp))
-                Text("Ma’lumotlar telefoningizdagi Android Keystore yordamida shifrlanib saqlanadi. Hozircha TDLib avtorizatsiyasi keyingi bosqichda ulanadi.", color = Muted, fontSize = 12.sp)
+                OutlinedTextField(apiHash,{apiHash=it.trim()},label={Text("API Hash")},visualTransformation=PasswordVisualTransformation(),singleLine=true,modifier=Modifier.fillMaxWidth())
+                Spacer(Modifier.height(16.dp))
+                Button(onClick={ if(apiId.isNotBlank() && apiHash.length>=20){store.save(apiId,apiHash);configured=true} },modifier=Modifier.fillMaxWidth()) { Text("Davom etish") }
             }
         } else {
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    BrandMark()
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("UZGRAM", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Black)
-                        Text("Telegram uchun yangi tajriba", color = Muted, fontSize = 11.sp)
-                    }
-                    Spacer(Modifier.weight(1f))
-                    Text("⋮", color = Color.White, fontSize = 26.sp)
-                }
-                HorizontalDivider(color = Color(0xFF1B2A3E))
-                Text("Telefon raqamingiz", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 20.dp, top = 24.dp))
-                Text("Telegram akkauntingizga ulanish", color = Muted, modifier = Modifier.padding(start = 20.dp, top = 5.dp, bottom = 18.dp))
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it },
-                    label = { Text("+998 …") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    singleLine = true
+            when (val state = auth) {
+                TelegramAuthState.Ready -> TelegramHome()
+                TelegramAuthState.WaitingForPhone, TelegramAuthState.Starting, TelegramAuthState.WaitingForParameters -> AuthScaffold(
+                    title="Telegram’ga kirish", subtitle="Telefon raqamingizni xalqaro formatda kiriting.",
+                    value=phone, onValue={phone=it}, label="Telefon raqami (+998...)",
+                    keyboard=KeyboardType.Phone, action="Davom etish", onAction={manager.submitPhone(phone)}
                 )
-                Spacer(Modifier.height(14.dp))
-                Button(
-                    onClick = { telegramManager.submitPhone(phone); notice = "Telegram kodi kutilmoqda..." },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-                    shape = RoundedCornerShape(14.dp)
-                ) { Text("Kirish") }
-                Spacer(Modifier.height(16.dp))
-                Text("Ulanish holati: " + authState.toString(), color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
-                Text(notice, color = Muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
-                Spacer(Modifier.height(24.dp))
-                Text("UZGRAM interfeys namunasi", color = Cyan, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 20.dp))
-                LazyColumn(Modifier.fillMaxWidth().weight(1f).padding(top = 10.dp)) {
-                    items(listOf(
-                        "Saqlangan xabarlar" to "Shaxsiy yozuvlaringiz",
-                        "Telegram maslahatlari" to "Kanal · yangi xabarlar",
-                        "UZGRAM yangiliklari" to "Ilova haqida xabarlar"
-                    )) { item ->
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Box(Modifier.size(48.dp).background(Panel, CircleShape), contentAlignment = Alignment.Center) {
-                                Text(item.first.take(1), color = Cyan, fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                            }
-                            Column(Modifier.padding(start = 13.dp).weight(1f)) {
-                                Text(item.first, color = Color.White, fontWeight = FontWeight.SemiBold)
-                                Text(item.second, color = Muted, fontSize = 12.sp)
-                            }
-                        }
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth().background(Panel).padding(vertical = 13.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    listOf("Chatlar", "Kontaktlar", "Sozlamalar").forEach {
-                        Text(it, color = if (it == "Chatlar") Cyan else Muted, fontSize = 12.sp)
-                    }
-                }
+                TelegramAuthState.WaitingForCode -> AuthScaffold(
+                    title="Tasdiqlash kodi", subtitle="Telegram yuborgan login kodini kiriting.",
+                    value=code,onValue={code=it},label="Kirish kodi",keyboard=KeyboardType.Number,
+                    action="Tasdiqlash",onAction={manager.submitCode(code)}
+                )
+                TelegramAuthState.WaitingForPassword -> AuthScaffold(
+                    title="Ikki bosqichli himoya",subtitle="Telegram parolingizni kiriting.",
+                    value=password,onValue={password=it},label="Parol",keyboard=KeyboardType.Password,
+                    action="Kirish",onAction={manager.submitPassword(password)},secret=true
+                )
+                TelegramAuthState.WaitingForEmail -> AuthScaffold(
+                    title="Email manzil",subtitle="Telegram so‘ragan email manzilingizni kiriting.",
+                    value=email,onValue={email=it},label="Email",keyboard=KeyboardType.Email,
+                    action="Davom etish",onAction={manager.submitEmail(email)}
+                )
+                TelegramAuthState.WaitingForEmailCode -> AuthScaffold(
+                    title="Email kodi",subtitle="Email manzilingizga kelgan kodni kiriting.",
+                    value=emailCode,onValue={emailCode=it},label="Email kodi",keyboard=KeyboardType.Number,
+                    action="Tasdiqlash",onAction={manager.submitEmailCode(emailCode)}
+                )
+                is TelegramAuthState.Error -> AuthScaffold(
+                    title="Ulanishda xatolik",subtitle=state.message,
+                    value=phone,onValue={phone=it},label="Telefon raqami (+998...)",
+                    keyboard=KeyboardType.Phone,action="Qayta urinish",onAction={manager.submitPhone(phone)}
+                )
+                else -> AuthScaffold(title="Telegram’ga ulanish",subtitle="Ulanish holati: $state",
+                    value=phone,onValue={phone=it},label="Telefon raqami (+998...)",
+                    keyboard=KeyboardType.Phone,action="Davom etish",onAction={manager.submitPhone(phone)})
+            }
+        }
+    }
+}
+
+@Composable
+private fun AuthScaffold(title:String, subtitle:String, value:String, onValue:(String)->Unit,
+                         label:String, keyboard:KeyboardType, action:String, onAction:()->Unit,
+                         secret:Boolean=false) {
+    Column(Modifier.fillMaxSize().padding(horizontal=26.dp),verticalArrangement=Arrangement.Center,
+        horizontalAlignment=Alignment.CenterHorizontally) {
+        BrandHeader()
+        Spacer(Modifier.height(38.dp))
+        Text(title,color=TgText,fontSize=23.sp,fontWeight=FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(subtitle,color=TgMuted,fontSize=14.sp)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(value,onValue,label={Text(label)},singleLine=true,
+            keyboardOptions=KeyboardOptions(keyboardType=keyboard),
+            visualTransformation=if(secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
+            modifier=Modifier.fillMaxWidth())
+        Spacer(Modifier.height(16.dp))
+        Button(onClick=onAction,modifier=Modifier.fillMaxWidth(),shape=RoundedCornerShape(24.dp)) { Text(action) }
+    }
+}
+
+@Composable
+private fun TelegramHome() {
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().height(58.dp).background(TgPanel).padding(horizontal=16.dp),
+            verticalAlignment=Alignment.CenterVertically) {
+            Text("☰",color=TgText,fontSize=25.sp)
+            Spacer(Modifier.width(22.dp))
+            Text("UZGRAM",color=TgText,fontSize=20.sp,fontWeight=FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            Text("⌕",color=TgText,fontSize=27.sp)
+        }
+        Row(Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=18.dp, vertical=12.dp),
+            horizontalArrangement=Arrangement.spacedBy(24.dp)) {
+            Text("BARCHA CHATLAR",color=TgBlue,fontSize=12.sp,fontWeight=FontWeight.Bold)
+            Text("SHAXSIY",color=TgMuted,fontSize=12.sp)
+            Text("GURUHLAR",color=TgMuted,fontSize=12.sp)
+            Text("KANALLAR",color=TgMuted,fontSize=12.sp)
+        }
+        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+            Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                Text("✉",fontSize=48.sp,color=TgMuted)
+                Spacer(Modifier.height(10.dp))
+                Text("Chatlar yuklanmoqda",color=TgText,fontWeight=FontWeight.SemiBold)
+                Text("TDLib chatlar ro‘yxatini ulash keyingi bosqichda.",color=TgMuted,fontSize=12.sp)
             }
         }
     }
@@ -167,19 +167,14 @@ private fun UzgramRoot() {
 
 @Composable
 private fun BrandHeader() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        BrandMark()
+    Row(verticalAlignment=Alignment.CenterVertically) {
+        Box(Modifier.size(54.dp).background(TgBlue,CircleShape),contentAlignment=Alignment.Center) {
+            Text("U",color=Color.White,fontSize=30.sp,fontWeight=FontWeight.Black)
+        }
         Spacer(Modifier.width(14.dp))
         Column {
-            Text("UZGRAM", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black)
-            Text("YOUR TELEGRAM. YOUR STYLE.", color = Cyan, fontSize = 10.sp, letterSpacing = 2.sp)
+            Text("UZGRAM",color=TgText,fontSize=28.sp,fontWeight=FontWeight.Black)
+            Text("Telegram client",color=TgMuted,fontSize=12.sp)
         }
-    }
-}
-
-@Composable
-private fun BrandMark() {
-    Box(Modifier.size(52.dp).background(Panel, RoundedCornerShape(17.dp)), contentAlignment = Alignment.Center) {
-        Text("U", color = Cyan, fontSize = 30.sp, fontWeight = FontWeight.Black)
     }
 }
