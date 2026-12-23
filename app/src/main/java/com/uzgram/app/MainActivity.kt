@@ -53,7 +53,7 @@ private fun UzgramRoot() {
     var configured by remember { mutableStateOf(savedCredentials != null) }
     var phone by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("Telegram ulanishi tayyorlanmoqda.") }
-    val telegramManager = remember { TelegramClientManager(LocalContext.current) }
+    val telegramManager = remember { TelegramClientManager(context) }
     val authState by telegramManager.authState.collectAsState()
     LaunchedEffect(configured) { if (configured) telegramManager.start() }
 
