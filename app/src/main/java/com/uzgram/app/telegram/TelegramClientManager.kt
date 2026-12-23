@@ -134,6 +134,23 @@ class TelegramClientManager(context: Context) {
         send(TdApi.SendMessage(chatId, null, null, null, null, content))
     }
 
+    fun sendPhoto(chatId: Long, localPath: String, caption: String = "") {
+        val content = TdApi.InputMessagePhoto(
+            TdApi.InputFileLocal(localPath), null, intArrayOf(), 0, 0,
+            caption.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) },
+            false, null, false
+        )
+        send(TdApi.SendMessage(chatId, null, null, null, null, content))
+    }
+
+    fun sendDocument(chatId: Long, localPath: String, caption: String = "") {
+        val content = TdApi.InputMessageDocument(
+            TdApi.InputFileLocal(localPath), null, false,
+            caption.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) }
+        )
+        send(TdApi.SendMessage(chatId, null, null, null, null, content))
+    }
+
     fun submitPhone(phone: String) {
         if (phone.isNotBlank()) send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
     }
