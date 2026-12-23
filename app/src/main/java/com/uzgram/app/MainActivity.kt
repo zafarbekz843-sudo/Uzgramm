@@ -2,6 +2,7 @@ package com.uzgram.app
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -148,6 +149,11 @@ private fun TelegramHome(manager: TelegramClientManager) {
     var selectedChat by remember { mutableStateOf<com.uzgram.app.telegram.ChatItem?>(null) }
     var draft by remember { mutableStateOf("") }
     var showEmoji by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    BackHandler(enabled = selectedChat != null) { selectedChat = null }
+    val visibleChats = remember(chats, searchQuery) {
+        if (searchQuery.isBlank()) chats else chats.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) || it.lastMessage.contains(searchQuery.trim(), ignoreCase = true) }
+    }
     LaunchedEffect(Unit) { manager.loadChats() }
 
     if (selectedChat != null) {
@@ -198,6 +204,14 @@ private fun TelegramHome(manager: TelegramClientManager) {
                 Spacer(Modifier.weight(1f))
                 Text("⌕",color=TgText,fontSize=27.sp)
             }
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=12.dp, vertical=8.dp),
+                placeholder = { Text("Qidirish", color = TgMuted) },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp)
+            )
             Row(Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=18.dp, vertical=12.dp),
                 horizontalArrangement=Arrangement.spacedBy(24.dp)) {
                 Text("BARCHA CHATLAR",color=TgBlue,fontSize=12.sp,fontWeight=FontWeight.Bold)
@@ -205,18 +219,18 @@ private fun TelegramHome(manager: TelegramClientManager) {
                 Text("GURUHLAR",color=TgMuted,fontSize=12.sp)
                 Text("KANALLAR",color=TgMuted,fontSize=12.sp)
             }
-            if (chats.isEmpty()) {
+            if (visibleChats.isEmpty()) {
                 Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                     Column(horizontalAlignment=Alignment.CenterHorizontally) {
                         Text("✉",fontSize=48.sp,color=TgMuted)
-                        Text("Chatlar yuklanmoqda",color=TgText,fontWeight=FontWeight.SemiBold)
-                        Text("Telegram chatlari shu yerda ko‘rinadi.",color=TgMuted,fontSize=12.sp)
+                        Text(if (searchQuery.isBlank()) "Chatlar topilmadi" else "Natija topilmadi",color=TgText,fontWeight=FontWeight.SemiBold)
+                        Text(if (searchQuery.isBlank()) "Telegram chatlari shu yerda ko‘rinadi." else "Boshqa nom bilan qidirib ko‘ring.",color=TgMuted,fontSize=12.sp)
                     }
                 }
             } else {
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
-                    items(chats.size) { index ->
-                        val chat = chats[index]
+                    items(visibleChats.size) { index ->
+                        val chat = visibleChats[index]
                         Row(Modifier.fillMaxWidth().clickable { selectedChat=chat; manager.openChat(chat.id) }.padding(horizontal=14.dp, vertical=11.dp),
                             verticalAlignment=Alignment.CenterVertically) {
                             Box(Modifier.size(48.dp).background(TgBlue,CircleShape),contentAlignment=Alignment.Center) {
