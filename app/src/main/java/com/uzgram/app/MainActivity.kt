@@ -149,6 +149,7 @@ private fun AuthScaffold(title:String, subtitle:String, value:String, onValue:(S
 
 @Composable
 private fun TelegramHome(manager: TelegramClientManager) {
+    val context = LocalContext.current
     val chats by manager.chats.collectAsState()
     val messages by manager.messages.collectAsState()
     val operationError by manager.operationError.collectAsState()
