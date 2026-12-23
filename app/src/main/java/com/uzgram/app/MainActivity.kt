@@ -152,9 +152,14 @@ private fun TelegramHome(manager: TelegramClientManager) {
     var draft by remember { mutableStateOf("") }
     var showEmoji by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf("ALL") }
     BackHandler(enabled = selectedChat != null) { selectedChat = null }
-    val visibleChats = remember(chats, searchQuery) {
-        if (searchQuery.isBlank()) chats else chats.filter { it.title.contains(searchQuery.trim(), ignoreCase = true) || it.lastMessage.contains(searchQuery.trim(), ignoreCase = true) }
+    val visibleChats = remember(chats, searchQuery, selectedFilter) {
+        chats.filter { chat ->
+            val matchesSearch = searchQuery.isBlank() || chat.title.contains(searchQuery.trim(), ignoreCase = true) || chat.lastMessage.contains(searchQuery.trim(), ignoreCase = true)
+            val matchesFilter = selectedFilter == "ALL" || chat.category == selectedFilter
+            matchesSearch && matchesFilter
+        }
     }
     LaunchedEffect(Unit) { manager.loadChats() }
 
