@@ -147,6 +147,7 @@ private fun TelegramHome(manager: TelegramClientManager) {
     val messages by manager.messages.collectAsState()
     var selectedChat by remember { mutableStateOf<com.uzgram.app.telegram.ChatItem?>(null) }
     var draft by remember { mutableStateOf("") }
+    var showEmoji by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { manager.loadChats() }
 
     if (selectedChat != null) {
@@ -172,11 +173,19 @@ private fun TelegramHome(manager: TelegramClientManager) {
                     }
                 }
             }
+            if (showEmoji) {
+                val emojis = listOf("😀","😁","😂","🥹","😊","😍","🥰","😘","😎","🤔","😭","😡","👍","👎","👏","🔥","❤️","💙","🎉","🙏","💯","🤝","😴","🤖")
+                androidx.compose.foundation.lazy.LazyRow(
+                    modifier=Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=8.dp, vertical=10.dp),
+                    horizontalArrangement=Arrangement.spacedBy(12.dp)
+                ) { items(emojis.size) { index -> Text(emojis[index],fontSize=25.sp,modifier=Modifier.clickable { draft += emojis[index] }) } }
+            }
             Row(Modifier.fillMaxWidth().background(TgPanel).padding(8.dp), verticalAlignment=Alignment.CenterVertically) {
+                Text("☺",color=TgMuted,fontSize=27.sp,modifier=Modifier.clickable { showEmoji = !showEmoji }.padding(horizontal=6.dp))
                 OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),
-                    placeholder={Text("Xabar yozing...",color=TgMuted)},maxLines=4)
+                    placeholder={Text("Xabar",color=TgMuted)},maxLines=4)
                 Spacer(Modifier.width(8.dp))
-                Button(onClick={manager.sendText(selectedChat!!.id,draft);draft=""},enabled=draft.isNotBlank()) { Text("➤") }
+                Button(onClick={manager.sendText(selectedChat!!.id,draft);draft="";showEmoji=false},enabled=draft.isNotBlank()) { Text("➤") }
             }
         }
     } else {
