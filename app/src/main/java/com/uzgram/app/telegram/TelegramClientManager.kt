@@ -10,7 +10,7 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 
-data class ChatItem(val id: Long, val title: String, val lastMessage: String, val unreadCount: Int, val lastMessageDate: Int)
+data class ChatItem(val id: Long, val title: String, val lastMessage: String, val unreadCount: Int, val lastMessageDate: Int, val category: String)
 data class MessageItem(val id: Long, val text: String, val outgoing: Boolean, val date: Int)
 
 sealed interface TelegramAuthState {
@@ -200,7 +200,7 @@ class TelegramClientManager(context: Context) {
 
     private fun publishChats() {
         _chats.value = chatCache.values.map { chat ->
-            ChatItem(chat.id, chat.title, messageText(chat.lastMessage), chat.unreadCount, chat.lastMessage?.date ?: 0)
+            ChatItem(chat.id, chat.title, messageText(chat.lastMessage), chat.unreadCount, chat.lastMessage?.date ?: 0, when (val type = chat.type) { is TdApi.ChatTypePrivate, is TdApi.ChatTypeSecret -> "PRIVATE"; is TdApi.ChatTypeBasicGroup -> "GROUP"; is TdApi.ChatTypeSupergroup -> if (type.isChannel) "CHANNEL" else "GROUP"; else -> "OTHER" })
         }.sortedWith(compareByDescending<ChatItem> { it.lastMessageDate }.thenBy { it.title.lowercase() })
     }
 
