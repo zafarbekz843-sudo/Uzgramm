@@ -78,7 +78,7 @@ class TelegramClientManager(context: Context) {
     @Volatile private var activeChatId: Long? = null
 
     fun loadChats() {
-        send(TdApi.GetChats(newChatListMain(), Long.MAX_VALUE, 0L, 100)) { result ->
+        send(TdApi.GetChats(newChatListMain(), 100)) { result ->
             if (result is TdApi.Chats) {
                 synchronized(chatCache) {
                     result.chatIds.forEach { id -> /* chat details arrive via UpdateNewChat */ }
