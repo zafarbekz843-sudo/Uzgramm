@@ -229,12 +229,13 @@ private fun TelegramHome(manager: TelegramClientManager) {
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp)
             )
-            Row(Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=18.dp, vertical=12.dp),
-                horizontalArrangement=Arrangement.spacedBy(24.dp)) {
-                Text("BARCHA CHATLAR",color=TgBlue,fontSize=12.sp,fontWeight=FontWeight.Bold)
-                Text("SHAXSIY",color=TgMuted,fontSize=12.sp)
-                Text("GURUHLAR",color=TgMuted,fontSize=12.sp)
-                Text("KANALLAR",color=TgMuted,fontSize=12.sp)
+            Row(Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=10.dp, vertical=12.dp),
+                horizontalArrangement=Arrangement.SpaceEvenly) {
+                listOf("ALL" to "BARCHA", "PRIVATE" to "SHAXSIY", "GROUP" to "GURUHLAR", "CHANNEL" to "KANALLAR").forEach { (key, label) ->
+                    Text(label, color=if(selectedFilter==key) TgBlue else TgMuted, fontSize=11.sp,
+                        fontWeight=if(selectedFilter==key) FontWeight.Bold else FontWeight.Medium,
+                        modifier=Modifier.clickable { selectedFilter=key }.padding(vertical=4.dp, horizontal=3.dp))
+                }
             }
             if (visibleChats.isEmpty()) {
                 Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
