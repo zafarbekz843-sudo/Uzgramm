@@ -136,7 +136,7 @@ class TelegramClientManager(context: Context) {
 
     fun sendPhoto(chatId: Long, localPath: String, caption: String = "") {
         val content = TdApi.InputMessagePhoto(
-            TdApi.InputFileLocal(localPath), null, intArrayOf(), 0, 0,
+            TdApi.InputPhotoLocal(localPath),
             caption.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) },
             false, null, false
         )
@@ -145,7 +145,7 @@ class TelegramClientManager(context: Context) {
 
     fun sendDocument(chatId: Long, localPath: String, caption: String = "") {
         val content = TdApi.InputMessageDocument(
-            TdApi.InputFileLocal(localPath), null, false,
+            TdApi.InputDocumentLocal(localPath),
             caption.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) }
         )
         send(TdApi.SendMessage(chatId, null, null, null, null, content))
