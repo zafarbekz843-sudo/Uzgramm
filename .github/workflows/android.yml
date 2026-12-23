@@ -26,7 +26,16 @@ jobs:
       - name: Install TDLib build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git php-cli perl gperf cmake ninja-build build-essential unzip zip
+          sudo apt-get install -y git php-cli perl gperf cmake ninja-build build-essential unzip zip ccache
+          ccache --max-size=2G
+
+      - name: Restore TDLib compiler cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: tdlib-ccache-arm64-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            tdlib-ccache-arm64-${{ runner.os }}-
 
       - name: Build official TDLib Android JNI libraries
         shell: bash
@@ -40,8 +49,11 @@ jobs:
           echo "ANDROID_HOME=$PWD/SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$PWD/SDK" >> "$GITHUB_ENV"
           ./build-openssl.sh
-          # API 26 covers Android 8.0+; build the two Android phone ABIs.
+          # API 26 covers Android 8.0+; build only the primary 64-bit phone ABI.
+          export CCACHE_DIR="$HOME/.cache/ccache"
+          export CMAKE_BUILD_PARALLEL_LEVEL=2
           ./build-tdlib.sh '' '' '' '' '' 26 'arm64-v8a'
+          ccache --show-stats || true
           cd ../../..
           test -d tdlib-src/example/android/tdlib/libs
           test -d tdlib-src/example/android/tdlib/java
