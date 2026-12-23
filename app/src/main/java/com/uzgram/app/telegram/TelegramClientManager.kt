@@ -35,6 +35,10 @@ class TelegramClientManager(context: Context) {
     val chats: StateFlow<List<ChatItem>> = _chats.asStateFlow()
     private val _messages = MutableStateFlow<List<MessageItem>>(emptyList())
     val messages: StateFlow<List<MessageItem>> = _messages.asStateFlow()
+    private val _operationError = MutableStateFlow<String?>(null)
+    val operationError: StateFlow<String?> = _operationError.asStateFlow()
+
+    fun clearOperationError() { _operationError.value = null }
     private val _commandError = MutableStateFlow<String?>(null)
     val commandError: StateFlow<String?> = _commandError.asStateFlow()
     private val chatCache = LinkedHashMap<Long, TdApi.Chat>()
