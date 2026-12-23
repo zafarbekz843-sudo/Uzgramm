@@ -76,7 +76,7 @@ private fun UzgramRoot() {
             }
         } else {
             when (val state = auth) {
-                TelegramAuthState.Ready -> TelegramHome()
+                TelegramAuthState.Ready -> TelegramHome(manager)
                 TelegramAuthState.WaitingForPhone, TelegramAuthState.Starting, TelegramAuthState.WaitingForParameters -> AuthScaffold(
                     title="Telegram’ga kirish", subtitle="Telefon raqamingizni xalqaro formatda kiriting.",
                     value=phone, onValue={phone=it}, label="Telefon raqami (+998...)",
@@ -137,29 +137,91 @@ private fun AuthScaffold(title:String, subtitle:String, value:String, onValue:(S
 }
 
 @Composable
-private fun TelegramHome() {
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().height(58.dp).background(TgPanel).padding(horizontal=16.dp),
-            verticalAlignment=Alignment.CenterVertically) {
-            Text("☰",color=TgText,fontSize=25.sp)
-            Spacer(Modifier.width(22.dp))
-            Text("UZGRAM",color=TgText,fontSize=20.sp,fontWeight=FontWeight.Bold)
-            Spacer(Modifier.weight(1f))
-            Text("⌕",color=TgText,fontSize=27.sp)
+private fun TelegramHome(manager: TelegramClientManager) {
+    val chats by manager.chats.collectAsState()
+    val messages by manager.messages.collectAsState()
+    var selectedChat by remember { mutableStateOf<com.uzgram.app.telegram.ChatItem?>(null) }
+    var draft by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { manager.loadChats() }
+
+    if (selectedChat != null) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(58.dp).background(TgPanel).padding(horizontal=14.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Text("‹", color=TgText, fontSize=32.sp, modifier=Modifier.clickable { selectedChat = null })
+                Spacer(Modifier.width(18.dp))
+                Text(selectedChat!!.title, color=TgText, fontSize=18.sp, fontWeight=FontWeight.SemiBold)
+            }
+            androidx.compose.foundation.lazy.LazyColumn(
+                modifier=Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp),
+                reverseLayout=false,
+                contentPadding=PaddingValues(vertical=12.dp)
+            ) {
+                items(messages.size) { index ->
+                    val message = messages[index]
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement=if(message.outgoing) Arrangement.End else Arrangement.Start) {
+                        Surface(color=if(message.outgoing) Color(0xFF2B5278) else TgPanel,
+                            shape=RoundedCornerShape(16.dp), modifier=Modifier.padding(vertical=3.dp).widthIn(max=300.dp)) {
+                            Text(message.text, color=TgText, modifier=Modifier.padding(horizontal=12.dp, vertical=9.dp), fontSize=15.sp)
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(TgPanel).padding(8.dp), verticalAlignment=Alignment.CenterVertically) {
+                OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),
+                    placeholder={Text("Xabar yozing...",color=TgMuted)},maxLines=4)
+                Spacer(Modifier.width(8.dp))
+                Button(onClick={manager.sendText(selectedChat!!.id,draft);draft=""},enabled=draft.isNotBlank()) { Text("➤") }
+            }
         }
-        Row(Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=18.dp, vertical=12.dp),
-            horizontalArrangement=Arrangement.spacedBy(24.dp)) {
-            Text("BARCHA CHATLAR",color=TgBlue,fontSize=12.sp,fontWeight=FontWeight.Bold)
-            Text("SHAXSIY",color=TgMuted,fontSize=12.sp)
-            Text("GURUHLAR",color=TgMuted,fontSize=12.sp)
-            Text("KANALLAR",color=TgMuted,fontSize=12.sp)
-        }
-        Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
-            Column(horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("✉",fontSize=48.sp,color=TgMuted)
-                Spacer(Modifier.height(10.dp))
-                Text("Chatlar yuklanmoqda",color=TgText,fontWeight=FontWeight.SemiBold)
-                Text("TDLib chatlar ro‘yxatini ulash keyingi bosqichda.",color=TgMuted,fontSize=12.sp)
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(58.dp).background(TgPanel).padding(horizontal=16.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Text("☰",color=TgText,fontSize=25.sp)
+                Spacer(Modifier.width(22.dp))
+                Text("UZGRAM",color=TgText,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("⌕",color=TgText,fontSize=27.sp)
+            }
+            Row(Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=18.dp, vertical=12.dp),
+                horizontalArrangement=Arrangement.spacedBy(24.dp)) {
+                Text("BARCHA CHATLAR",color=TgBlue,fontSize=12.sp,fontWeight=FontWeight.Bold)
+                Text("SHAXSIY",color=TgMuted,fontSize=12.sp)
+                Text("GURUHLAR",color=TgMuted,fontSize=12.sp)
+                Text("KANALLAR",color=TgMuted,fontSize=12.sp)
+            }
+            if (chats.isEmpty()) {
+                Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
+                    Column(horizontalAlignment=Alignment.CenterHorizontally) {
+                        Text("✉",fontSize=48.sp,color=TgMuted)
+                        Text("Chatlar yuklanmoqda",color=TgText,fontWeight=FontWeight.SemiBold)
+                        Text("Telegram chatlari shu yerda ko‘rinadi.",color=TgMuted,fontSize=12.sp)
+                    }
+                }
+            } else {
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
+                    items(chats.size) { index ->
+                        val chat = chats[index]
+                        Row(Modifier.fillMaxWidth().clickable { selectedChat=chat; manager.openChat(chat.id) }.padding(horizontal=14.dp, vertical=11.dp),
+                            verticalAlignment=Alignment.CenterVertically) {
+                            Box(Modifier.size(48.dp).background(TgBlue,CircleShape),contentAlignment=Alignment.Center) {
+                                Text(chat.title.take(1).uppercase(),color=Color.White,fontSize=20.sp,fontWeight=FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(chat.title,color=TgText,fontSize=16.sp,fontWeight=FontWeight.SemiBold,maxLines=1)
+                                Text(chat.lastMessage.ifBlank { " " },color=TgMuted,fontSize=13.sp,maxLines=1)
+                            }
+                            if(chat.unreadCount>0) {
+                                Box(Modifier.background(TgBlue,CircleShape).padding(horizontal=7.dp, vertical=3.dp)) {
+                                    Text(chat.unreadCount.toString(),color=Color.White,fontSize=11.sp)
+                                }
+                            }
+                        }
+                        Divider(color=Color(0xFF263746), thickness=0.5.dp)
+                    }
+                }
             }
         }
     }
