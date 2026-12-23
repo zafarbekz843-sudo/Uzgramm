@@ -40,6 +40,7 @@ class TelegramClientManager(context: Context) {
 
     @Volatile private var client: Client? = null
     @Volatile private var started = false
+    @Volatile private var activeChatId: Long? = null
 
     @Synchronized fun start() {
         if (started) return
@@ -57,10 +58,22 @@ class TelegramClientManager(context: Context) {
         client = Client.create({ update ->
             when (update) {
                 is TdApi.UpdateAuthorizationState -> handleAuthorizationState(update.authorizationState, apiId, credentials.second)
-                is TdApi.UpdateNewChat -> synchronized(chatCache) { chatCache[update.chat.id] = update.chat; publishChats() }
-                is TdApi.UpdateChatTitle -> synchronized(chatCache) { chatCache[update.chatId]?.title = update.title; publishChats() }
-                is TdApi.UpdateChatLastMessage -> synchronized(chatCache) { chatCache[update.chatId]?.lastMessage = update.lastMessage; publishChats() }
-                is TdApi.UpdateChatReadInbox -> synchronized(chatCache) { chatCache[update.chatId]?.unreadCount = update.unreadCount; publishChats() }
+                is TdApi.UpdateNewChat -> synchronized(chatCache) {
+                    chatCache[update.chat.id] = update.chat
+                    publishChats()
+                }
+                is TdApi.UpdateChatTitle -> synchronized(chatCache) {
+                    chatCache[update.chatId]?.title = update.title
+                    publishChats()
+                }
+                is TdApi.UpdateChatLastMessage -> synchronized(chatCache) {
+                    chatCache[update.chatId]?.lastMessage = update.lastMessage
+                    publishChats()
+                }
+                is TdApi.UpdateChatReadInbox -> synchronized(chatCache) {
+                    chatCache[update.chatId]?.unreadCount = update.unreadCount
+                    publishChats()
+                }
                 is TdApi.UpdateNewMessage -> synchronized(messageCache) {
                     if (update.message.chatId == activeChatId) {
                         messageCache[update.message.id] = update.message
@@ -75,23 +88,31 @@ class TelegramClientManager(context: Context) {
         })
     }
 
-    @Volatile private var activeChatId: Long? = null
-
     fun loadChats() {
-        send(TdApi.GetChats(newChatListMain(), 100)) { result ->
+        send(TdApi.GetChats(TdApi.ChatListMain(), 100)) { result ->
             if (result is TdApi.Chats) {
-                synchronized(chatCache) {
-                    result.chatIds.forEach { id -> /* chat details arrive via UpdateNewChat */ }
+                // GetChats returns IDs. Fetch each Chat object explicitly so the UI
+                // does not remain empty while waiting for UpdateNewChat broadcasts.
+                result.chatIds.forEach { chatId ->
+                    send(TdApi.GetChat(chatId)) { chatResult ->
+                        if (chatResult is TdApi.Chat) {
+                            synchronized(chatCache) {
+                                chatCache[chatResult.id] = chatResult
+                                publishChats()
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    private fun newChatListMain(): TdApi.ChatList = TdApi.ChatListMain()
-
     fun openChat(chatId: Long) {
         activeChatId = chatId
-        synchronized(messageCache) { messageCache.clear(); publishMessages() }
+        synchronized(messageCache) {
+            messageCache.clear()
+            publishMessages()
+        }
         send(TdApi.OpenChat(chatId))
         send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
             if (result is TdApi.Messages) synchronized(messageCache) {
@@ -107,11 +128,25 @@ class TelegramClientManager(context: Context) {
         send(TdApi.SendMessage(chatId, null, null, null, null, content))
     }
 
-    fun submitPhone(phone: String) { if (phone.isNotBlank()) send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) }
-    fun submitCode(code: String) { if (code.isNotBlank()) send(TdApi.CheckAuthenticationCode(code.trim())) }
-    fun submitPassword(password: String) { if (password.isNotBlank()) send(TdApi.CheckAuthenticationPassword(password)) }
-    fun submitEmail(email: String) { if (email.isNotBlank()) send(TdApi.SetAuthenticationEmailAddress(email.trim())) }
-    fun submitEmailCode(code: String) { if (code.isNotBlank()) send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim()))) }
+    fun submitPhone(phone: String) {
+        if (phone.isNotBlank()) send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
+    }
+
+    fun submitCode(code: String) {
+        if (code.isNotBlank()) send(TdApi.CheckAuthenticationCode(code.trim()))
+    }
+
+    fun submitPassword(password: String) {
+        if (password.isNotBlank()) send(TdApi.CheckAuthenticationPassword(password))
+    }
+
+    fun submitEmail(email: String) {
+        if (email.isNotBlank()) send(TdApi.SetAuthenticationEmailAddress(email.trim()))
+    }
+
+    fun submitEmailCode(code: String) {
+        if (code.isNotBlank()) send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim())))
+    }
 
     @Synchronized fun close() {
         client?.send(TdApi.Close()) { }
@@ -149,7 +184,10 @@ class TelegramClientManager(context: Context) {
                 _authState.value = TelegramAuthState.Ready
                 loadChats()
             }
-            is TdApi.AuthorizationStateClosed -> { _authState.value = TelegramAuthState.Other("Telegram ulanishi yopildi"); started = false }
+            is TdApi.AuthorizationStateClosed -> {
+                _authState.value = TelegramAuthState.Other("Telegram ulanishi yopildi")
+                started = false
+            }
             else -> _authState.value = TelegramAuthState.Other(state.toString())
         }
     }
@@ -161,8 +199,8 @@ class TelegramClientManager(context: Context) {
     }
 
     private fun publishMessages() {
-        _messages.value = messageCache.values.sortedBy { it.id }.map { msg ->
-            MessageItem(msg.id, messageText(msg), msg.isOutgoing, msg.date)
+        _messages.value = messageCache.values.sortedBy { it.id }.map { message ->
+            MessageItem(message.id, messageText(message), message.isOutgoing, message.date)
         }
     }
 
