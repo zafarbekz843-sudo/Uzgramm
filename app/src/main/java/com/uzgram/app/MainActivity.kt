@@ -146,6 +146,7 @@ private fun AuthScaffold(title:String, subtitle:String, value:String, onValue:(S
 private fun TelegramHome(manager: TelegramClientManager) {
     val chats by manager.chats.collectAsState()
     val messages by manager.messages.collectAsState()
+    val operationError by manager.operationError.collectAsState()
     val commandError by manager.commandError.collectAsState()
     var selectedChat by remember { mutableStateOf<com.uzgram.app.telegram.ChatItem?>(null) }
     var draft by remember { mutableStateOf("") }
@@ -167,6 +168,10 @@ private fun TelegramHome(manager: TelegramClientManager) {
                 Text("‹", color=TgText, fontSize=32.sp, modifier=Modifier.clickable { selectedChat = null })
                 Spacer(Modifier.width(18.dp))
                 Text(selectedChat!!.title, color=TgText, fontSize=18.sp, fontWeight=FontWeight.SemiBold)
+            }
+            if (operationError != null) {
+                Text(operationError.orEmpty() + "  ✕", color=Color(0xFFFFB4AB), fontSize=12.sp,
+                    modifier=Modifier.fillMaxWidth().background(Color(0xFF442222)).clickable { manager.clearOperationError() }.padding(horizontal=14.dp, vertical=8.dp))
             }
             androidx.compose.foundation.lazy.LazyColumn(
                 modifier=Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp),
