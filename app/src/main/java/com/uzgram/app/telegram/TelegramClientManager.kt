@@ -10,7 +10,7 @@ import org.drinkless.tdlib.Client
 import org.drinkless.tdlib.TdApi
 import java.io.File
 
-data class ChatItem(val id: Long, val title: String, val lastMessage: String, val unreadCount: Int)
+data class ChatItem(val id: Long, val title: String, val lastMessage: String, val unreadCount: Int, val lastMessageDate: Int, val category: String)
 data class MessageItem(val id: Long, val text: String, val outgoing: Boolean, val date: Int)
 
 sealed interface TelegramAuthState {
@@ -35,11 +35,18 @@ class TelegramClientManager(context: Context) {
     val chats: StateFlow<List<ChatItem>> = _chats.asStateFlow()
     private val _messages = MutableStateFlow<List<MessageItem>>(emptyList())
     val messages: StateFlow<List<MessageItem>> = _messages.asStateFlow()
+    private val _operationError = MutableStateFlow<String?>(null)
+    val operationError: StateFlow<String?> = _operationError.asStateFlow()
+
+    fun clearOperationError() { _operationError.value = null }
+    private val _commandError = MutableStateFlow<String?>(null)
+    val commandError: StateFlow<String?> = _commandError.asStateFlow()
     private val chatCache = LinkedHashMap<Long, TdApi.Chat>()
     private val messageCache = LinkedHashMap<Long, TdApi.Message>()
 
     @Volatile private var client: Client? = null
     @Volatile private var started = false
+    @Volatile private var activeChatId: Long? = null
 
     @Synchronized fun start() {
         if (started) return
@@ -57,10 +64,22 @@ class TelegramClientManager(context: Context) {
         client = Client.create({ update ->
             when (update) {
                 is TdApi.UpdateAuthorizationState -> handleAuthorizationState(update.authorizationState, apiId, credentials.second)
-                is TdApi.UpdateNewChat -> synchronized(chatCache) { chatCache[update.chat.id] = update.chat; publishChats() }
-                is TdApi.UpdateChatTitle -> synchronized(chatCache) { chatCache[update.chatId]?.title = update.title; publishChats() }
-                is TdApi.UpdateChatLastMessage -> synchronized(chatCache) { chatCache[update.chatId]?.lastMessage = update.lastMessage; publishChats() }
-                is TdApi.UpdateChatReadInbox -> synchronized(chatCache) { chatCache[update.chatId]?.unreadCount = update.unreadCount; publishChats() }
+                is TdApi.UpdateNewChat -> synchronized(chatCache) {
+                    chatCache[update.chat.id] = update.chat
+                    publishChats()
+                }
+                is TdApi.UpdateChatTitle -> synchronized(chatCache) {
+                    chatCache[update.chatId]?.title = update.title
+                    publishChats()
+                }
+                is TdApi.UpdateChatLastMessage -> synchronized(chatCache) {
+                    chatCache[update.chatId]?.lastMessage = update.lastMessage
+                    publishChats()
+                }
+                is TdApi.UpdateChatReadInbox -> synchronized(chatCache) {
+                    chatCache[update.chatId]?.unreadCount = update.unreadCount
+                    publishChats()
+                }
                 is TdApi.UpdateNewMessage -> synchronized(messageCache) {
                     if (update.message.chatId == activeChatId) {
                         messageCache[update.message.id] = update.message
@@ -75,23 +94,31 @@ class TelegramClientManager(context: Context) {
         })
     }
 
-    @Volatile private var activeChatId: Long? = null
-
     fun loadChats() {
-        send(TdApi.GetChats(newChatListMain(), 100)) { result ->
+        send(TdApi.GetChats(TdApi.ChatListMain(), 100)) { result ->
             if (result is TdApi.Chats) {
-                synchronized(chatCache) {
-                    result.chatIds.forEach { id -> /* chat details arrive via UpdateNewChat */ }
+                // GetChats returns IDs. Fetch each Chat object explicitly so the UI
+                // does not remain empty while waiting for UpdateNewChat broadcasts.
+                result.chatIds.forEach { chatId ->
+                    send(TdApi.GetChat(chatId)) { chatResult ->
+                        if (chatResult is TdApi.Chat) {
+                            synchronized(chatCache) {
+                                chatCache[chatResult.id] = chatResult
+                                publishChats()
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    private fun newChatListMain(): TdApi.ChatList = TdApi.ChatListMain()
-
     fun openChat(chatId: Long) {
         activeChatId = chatId
-        synchronized(messageCache) { messageCache.clear(); publishMessages() }
+        synchronized(messageCache) {
+            messageCache.clear()
+            publishMessages()
+        }
         send(TdApi.OpenChat(chatId))
         send(TdApi.GetChatHistory(chatId, 0L, 0, 50, false)) { result ->
             if (result is TdApi.Messages) synchronized(messageCache) {
@@ -107,11 +134,42 @@ class TelegramClientManager(context: Context) {
         send(TdApi.SendMessage(chatId, null, null, null, null, content))
     }
 
-    fun submitPhone(phone: String) { if (phone.isNotBlank()) send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null)) }
-    fun submitCode(code: String) { if (code.isNotBlank()) send(TdApi.CheckAuthenticationCode(code.trim())) }
-    fun submitPassword(password: String) { if (password.isNotBlank()) send(TdApi.CheckAuthenticationPassword(password)) }
-    fun submitEmail(email: String) { if (email.isNotBlank()) send(TdApi.SetAuthenticationEmailAddress(email.trim())) }
-    fun submitEmailCode(code: String) { if (code.isNotBlank()) send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim()))) }
+    fun sendPhoto(chatId: Long, localPath: String, caption: String = "") {
+        val content = TdApi.InputMessagePhoto(
+            TdApi.InputPhotoLocal(localPath),
+            caption.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) },
+            false, null, false
+        )
+        send(TdApi.SendMessage(chatId, null, null, null, null, content))
+    }
+
+    fun sendDocument(chatId: Long, localPath: String, caption: String = "") {
+        val content = TdApi.InputMessageDocument(
+            TdApi.InputDocumentLocal(localPath),
+            caption.takeIf { it.isNotBlank() }?.let { TdApi.FormattedText(it, null) }
+        )
+        send(TdApi.SendMessage(chatId, null, null, null, null, content))
+    }
+
+    fun submitPhone(phone: String) {
+        if (phone.isNotBlank()) send(TdApi.SetAuthenticationPhoneNumber(phone.trim(), null))
+    }
+
+    fun submitCode(code: String) {
+        if (code.isNotBlank()) send(TdApi.CheckAuthenticationCode(code.trim()))
+    }
+
+    fun submitPassword(password: String) {
+        if (password.isNotBlank()) send(TdApi.CheckAuthenticationPassword(password))
+    }
+
+    fun submitEmail(email: String) {
+        if (email.isNotBlank()) send(TdApi.SetAuthenticationEmailAddress(email.trim()))
+    }
+
+    fun submitEmailCode(code: String) {
+        if (code.isNotBlank()) send(TdApi.CheckAuthenticationEmailCode(TdApi.EmailAddressAuthenticationCode(code.trim())))
+    }
 
     @Synchronized fun close() {
         client?.send(TdApi.Close()) { }
@@ -149,20 +207,23 @@ class TelegramClientManager(context: Context) {
                 _authState.value = TelegramAuthState.Ready
                 loadChats()
             }
-            is TdApi.AuthorizationStateClosed -> { _authState.value = TelegramAuthState.Other("Telegram ulanishi yopildi"); started = false }
+            is TdApi.AuthorizationStateClosed -> {
+                _authState.value = TelegramAuthState.Other("Telegram ulanishi yopildi")
+                started = false
+            }
             else -> _authState.value = TelegramAuthState.Other(state.toString())
         }
     }
 
     private fun publishChats() {
         _chats.value = chatCache.values.map { chat ->
-            ChatItem(chat.id, chat.title, messageText(chat.lastMessage), chat.unreadCount)
-        }.sortedByDescending { it.id }
+            ChatItem(chat.id, chat.title, messageText(chat.lastMessage), chat.unreadCount, chat.lastMessage?.date ?: 0, when (val type = chat.type) { is TdApi.ChatTypePrivate, is TdApi.ChatTypeSecret -> "PRIVATE"; is TdApi.ChatTypeBasicGroup -> "GROUP"; is TdApi.ChatTypeSupergroup -> if (type.isChannel) "CHANNEL" else "GROUP"; else -> "OTHER" })
+        }.sortedWith(compareByDescending<ChatItem> { it.lastMessageDate }.thenBy { it.title.lowercase() })
     }
 
     private fun publishMessages() {
-        _messages.value = messageCache.values.sortedBy { it.id }.map { msg ->
-            MessageItem(msg.id, messageText(msg), msg.isOutgoing, msg.date)
+        _messages.value = messageCache.values.sortedWith(compareBy<TdApi.Message> { it.date }.thenBy { it.id }).map { message ->
+            MessageItem(message.id, messageText(message), message.isOutgoing, message.date)
         }
     }
 
@@ -183,8 +244,13 @@ class TelegramClientManager(context: Context) {
             return
         }
         activeClient.send(function) { result ->
-            if (result is TdApi.Error) _authState.value = TelegramAuthState.Error(result.message)
-            else handler?.invoke(result)
+            if (result is TdApi.Error) {
+                // A failed chat command must not replace a valid Telegram login state.
+                _commandError.value = result.message
+            } else {
+                _commandError.value = null
+                handler?.invoke(result)
+            }
         }
     }
 }

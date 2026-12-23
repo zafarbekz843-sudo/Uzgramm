@@ -2,6 +2,8 @@ name: Android build
 on:
   workflow_dispatch:
   push:
+    branches: [ main, uzgram-rebuild ]
+  pull_request:
     branches: [ main ]
 
 permissions:

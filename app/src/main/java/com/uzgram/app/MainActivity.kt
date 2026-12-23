@@ -1,7 +1,13 @@
 package com.uzgram.app
 
 import android.os.Bundle
+import android.net.Uri
+import android.provider.OpenableColumns
+import java.io.File
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -143,20 +149,54 @@ private fun AuthScaffold(title:String, subtitle:String, value:String, onValue:(S
 
 @Composable
 private fun TelegramHome(manager: TelegramClientManager) {
+    val context = LocalContext.current
     val chats by manager.chats.collectAsState()
     val messages by manager.messages.collectAsState()
+    val operationError by manager.operationError.collectAsState()
+    val commandError by manager.commandError.collectAsState()
     var selectedChat by remember { mutableStateOf<com.uzgram.app.telegram.ChatItem?>(null) }
     var draft by remember { mutableStateOf("") }
     var showEmoji by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedFilter by remember { mutableStateOf("ALL") }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val chatId = selectedChat?.id
+        if (uri != null && chatId != null) {
+            copyUriToCache(context, uri)?.let { manager.sendPhoto(chatId, it.absolutePath, draft) }
+            draft = ""
+        }
+    }
+    val documentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val chatId = selectedChat?.id
+        if (uri != null && chatId != null) {
+            copyUriToCache(context, uri)?.let { manager.sendDocument(chatId, it.absolutePath, draft) }
+            draft = ""
+        }
+    }
+    BackHandler(enabled = selectedChat != null) { selectedChat = null }
+    val visibleChats = remember(chats, searchQuery, selectedFilter) {
+        chats.filter { chat ->
+            val matchesSearch = searchQuery.isBlank() || chat.title.contains(searchQuery.trim(), ignoreCase = true) || chat.lastMessage.contains(searchQuery.trim(), ignoreCase = true)
+            val matchesFilter = selectedFilter == "ALL" || chat.category == selectedFilter
+            matchesSearch && matchesFilter
+        }
+    }
     LaunchedEffect(Unit) { manager.loadChats() }
 
     if (selectedChat != null) {
         Column(Modifier.fillMaxSize()) {
+            if (commandError != null) {
+                Text(commandError.orEmpty(), color=Color(0xFFFFB4AB), fontSize=12.sp, modifier=Modifier.fillMaxWidth().background(Color(0xFF4A2528)).padding(10.dp))
+            }
             Row(Modifier.fillMaxWidth().height(58.dp).background(TgPanel).padding(horizontal=14.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Text("‹", color=TgText, fontSize=32.sp, modifier=Modifier.clickable { selectedChat = null })
                 Spacer(Modifier.width(18.dp))
                 Text(selectedChat!!.title, color=TgText, fontSize=18.sp, fontWeight=FontWeight.SemiBold)
+            }
+            if (operationError != null) {
+                Text(operationError.orEmpty() + "  ✕", color=Color(0xFFFFB4AB), fontSize=12.sp,
+                    modifier=Modifier.fillMaxWidth().background(Color(0xFF442222)).clickable { manager.clearOperationError() }.padding(horizontal=14.dp, vertical=8.dp))
             }
             androidx.compose.foundation.lazy.LazyColumn(
                 modifier=Modifier.weight(1f).fillMaxWidth().padding(horizontal=10.dp),
@@ -181,7 +221,9 @@ private fun TelegramHome(manager: TelegramClientManager) {
                 ) { items(emojis.size) { index -> Text(emojis[index],fontSize=25.sp,modifier=Modifier.clickable { draft += emojis[index] }) } }
             }
             Row(Modifier.fillMaxWidth().background(TgPanel).padding(8.dp), verticalAlignment=Alignment.CenterVertically) {
-                Text("☺",color=TgMuted,fontSize=27.sp,modifier=Modifier.clickable { showEmoji = !showEmoji }.padding(horizontal=6.dp))
+                Text("＋",color=TgMuted,fontSize=25.sp,modifier=Modifier.clickable { photoPicker.launch("image/*") }.padding(horizontal=5.dp))
+                Text("📎",fontSize=19.sp,modifier=Modifier.clickable { documentPicker.launch(arrayOf("*/*")) }.padding(horizontal=5.dp))
+                Text("☺",color=TgMuted,fontSize=27.sp,modifier=Modifier.clickable { showEmoji = !showEmoji }.padding(horizontal=5.dp))
                 OutlinedTextField(value=draft,onValueChange={draft=it},modifier=Modifier.weight(1f),
                     placeholder={Text("Xabar",color=TgMuted)},maxLines=4)
                 Spacer(Modifier.width(8.dp))
@@ -190,6 +232,9 @@ private fun TelegramHome(manager: TelegramClientManager) {
         }
     } else {
         Column(Modifier.fillMaxSize()) {
+            if (commandError != null) {
+                Text(commandError.orEmpty(), color=Color(0xFFFFB4AB), fontSize=12.sp, modifier=Modifier.fillMaxWidth().background(Color(0xFF4A2528)).padding(10.dp))
+            }
             Row(Modifier.fillMaxWidth().height(58.dp).background(TgPanel).padding(horizontal=16.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Text("☰",color=TgText,fontSize=25.sp)
@@ -198,25 +243,34 @@ private fun TelegramHome(manager: TelegramClientManager) {
                 Spacer(Modifier.weight(1f))
                 Text("⌕",color=TgText,fontSize=27.sp)
             }
-            Row(Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=18.dp, vertical=12.dp),
-                horizontalArrangement=Arrangement.spacedBy(24.dp)) {
-                Text("BARCHA CHATLAR",color=TgBlue,fontSize=12.sp,fontWeight=FontWeight.Bold)
-                Text("SHAXSIY",color=TgMuted,fontSize=12.sp)
-                Text("GURUHLAR",color=TgMuted,fontSize=12.sp)
-                Text("KANALLAR",color=TgMuted,fontSize=12.sp)
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                modifier = Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=12.dp, vertical=8.dp),
+                placeholder = { Text("Qidirish", color = TgMuted) },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp)
+            )
+            Row(Modifier.fillMaxWidth().background(TgPanel).padding(horizontal=10.dp, vertical=12.dp),
+                horizontalArrangement=Arrangement.SpaceEvenly) {
+                listOf("ALL" to "BARCHA", "PRIVATE" to "SHAXSIY", "GROUP" to "GURUHLAR", "CHANNEL" to "KANALLAR").forEach { (key, label) ->
+                    Text(label, color=if(selectedFilter==key) TgBlue else TgMuted, fontSize=11.sp,
+                        fontWeight=if(selectedFilter==key) FontWeight.Bold else FontWeight.Medium,
+                        modifier=Modifier.clickable { selectedFilter=key }.padding(vertical=4.dp, horizontal=3.dp))
+                }
             }
-            if (chats.isEmpty()) {
+            if (visibleChats.isEmpty()) {
                 Box(Modifier.fillMaxSize(),contentAlignment=Alignment.Center) {
                     Column(horizontalAlignment=Alignment.CenterHorizontally) {
                         Text("✉",fontSize=48.sp,color=TgMuted)
-                        Text("Chatlar yuklanmoqda",color=TgText,fontWeight=FontWeight.SemiBold)
-                        Text("Telegram chatlari shu yerda ko‘rinadi.",color=TgMuted,fontSize=12.sp)
+                        Text(if (searchQuery.isBlank()) "Chatlar topilmadi" else "Natija topilmadi",color=TgText,fontWeight=FontWeight.SemiBold)
+                        Text(if (searchQuery.isBlank()) "Telegram chatlari shu yerda ko‘rinadi." else "Boshqa nom bilan qidirib ko‘ring.",color=TgMuted,fontSize=12.sp)
                     }
                 }
             } else {
                 androidx.compose.foundation.lazy.LazyColumn(Modifier.fillMaxSize()) {
-                    items(chats.size) { index ->
-                        val chat = chats[index]
+                    items(visibleChats.size) { index ->
+                        val chat = visibleChats[index]
                         Row(Modifier.fillMaxWidth().clickable { selectedChat=chat; manager.openChat(chat.id) }.padding(horizontal=14.dp, vertical=11.dp),
                             verticalAlignment=Alignment.CenterVertically) {
                             Box(Modifier.size(48.dp).background(TgBlue,CircleShape),contentAlignment=Alignment.Center) {
@@ -253,4 +307,22 @@ private fun BrandHeader() {
             Text("Telegram client",color=TgMuted,fontSize=12.sp)
         }
     }
+}
+
+
+private fun copyUriToCache(context: android.content.Context, uri: Uri): File? {
+    return runCatching {
+        val displayName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            ?.substringAfterLast('/')?.replace(Regex("[^A-Za-z0-9._-]"), "_")
+            ?.take(80)
+            ?.takeIf { it.isNotBlank() }
+            ?: ("upload_" + System.currentTimeMillis())
+        val safeName = if (displayName.contains('.')) displayName else displayName + ".bin"
+        val target = File(context.cacheDir, "uzgram_" + System.currentTimeMillis() + "_" + safeName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: return null
+        target
+    }.getOrNull()
 }

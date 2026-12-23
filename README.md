@@ -1,23 +1,47 @@
 # UZGRAM — Native Android Telegram client
 
-Android project: Kotlin + Jetpack Compose + Material 3, package `com.uzgram.app`, minimum Android 8.0 (API 26).
+UZGRAM is an Android Telegram client project built with Kotlin, Jetpack Compose, Material 3, and TDLib.
 
-## Current state
-This repository starts the native Android client foundation and a branded UI prototype. It is **not yet a complete Telegram client**: authentication, chat synchronization, sending messages and media require the official TDLib Java/JNI runtime and client logic. Do not treat a successful UI build as Telegram connectivity.
+- Android package: `com.uzgram.app`
+- Minimum Android version: Android 8.0 (API 26)
+- Target SDK: 35
+- Native UI: Kotlin + Jetpack Compose
+- Telegram protocol/client engine: TDLib Android AAR
+
+## Implemented in the current branch
+
+- TDLib initialization and Telegram authorization flow (phone, login code, 2-step password, email verification when requested).
+- Chat list loading and live chat updates.
+- Search across chat titles and latest text.
+- Filters for all chats, private chats, groups, and channels.
+- Message history and text message sending.
+- Image picker and file picker in the chat composer.
+- TDLib photo and document send requests.
+- Encrypted local storage for API ID/API Hash using Android Keystore AES-GCM.
+
+## Known limitations — not a complete Telegram replacement yet
+
+- Incoming photo/video/document content is currently represented by message labels; full media downloading and rendering is not complete.
+- Video sending, voice recording/playback, stickers/GIF handling, contact/location sharing, message replies/edits/deletes, forwarding, reactions, and advanced chat management still need implementation and testing.
+- Push notifications/background delivery, calls, group/channel administration, profile/settings screens, accessibility review, and end-to-end device testing are not complete.
+- A successful GitHub Actions build confirms compilation and APK packaging only. It does not prove every Telegram feature works on a real device.
 
 ## Build
-Push to `main` or run **Actions → Android build → Run workflow**. GitHub Actions builds the official TDLib Android Java/JNI libraries from Telegram's upstream source and then assembles a debug APK. The artifact is named `UZGRAM-debug-apk`.
+
+GitHub Actions runs the Android build for pushes to `main` and `uzgram-rebuild`, and for pull requests targeting `main`. The workflow runs:
+
+```bash
+gradle --no-daemon :app:assembleDebug
+```
+
+The generated artifact is named `UZGRAM-debug-apk`.
 
 ## Telegram API credentials
-Create API credentials at https://my.telegram.org. Never commit `api_hash`, tokens, or personal credentials. The current prototype has local entry fields only; they are not yet wired to TDLib. Do not paste secrets into GitHub issues or chat.
 
-## Official references
-- [TDLib Android build instructions](https://github.com/tdlib/td/blob/master/example/android/README.md)
+Create API credentials at https://my.telegram.org. Never commit API credentials, bot tokens, or personal secrets. If credentials are not supplied through the build environment, the app asks the user to enter the API ID and API Hash once; they are encrypted locally using Android Keystore.
+
+## References
+
 - [TDLib documentation](https://core.telegram.org/tdlib/)
+- [TDLib Android Java API](https://core.telegram.org/tdlib/Java_API)
 - [TDLib license](https://github.com/tdlib/td/blob/master/LICENSE)
-
-## Next implementation milestones
-1. Integrate generated TDLib Java bindings and native libraries for supported ABIs.
-2. Implement TDLib authorization states: parameters, phone, code and 2FA.
-3. Implement real chat list, message history, send/receive, media, contacts and notifications.
-4. Add encrypted local session/config storage, error handling and privacy review.
